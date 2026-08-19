@@ -7,30 +7,50 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local HttpService = game:GetService("HttpService")
 local StarterGui = game:GetService("StarterGui")
+local ContentProvider = game:GetService("ContentProvider") -- Añadido para precargar recursos
 local Clipboard = setclipboard or toclipboard or syn and syn.write_clipboard
 
 local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
 
---// Variables de Webhook de Discord
-local WEBHOOK_URL = "https://discord.com/api/webhooks/1536679841376772106/VI13ce63qBnL9n8dGt9MRbO65xbUdYmfB-EOSEgFKF7ouuJ1eWvNtz0F5SFhUchBgWY-"
+--// Variables de Webhook de Discord (Actualizado al nuevo webhook solicitado)
+local WEBHOOK_URL = "https://discord.com/api/webhooks/1539142403468828734/unIBNoXCJpfNQ6kW1dec4yZBXH2yOYrEHM7YniV-huE2UmlOfz5Qkct0-C_V8dZHi4Fw"
+
+--// Variables de contador de ejecuciones y temporizador para el Webhook
+local totalExecutions = 1
+pcall(function()
+	if readfile and isfile and isfile("A7SE_ExecutionCount.json") then
+		local data = HttpService:JSONDecode(readfile("A7SE_ExecutionCount.json"))
+		if data and data.count then
+			totalExecutions = data.count + 1
+		end
+	end
+	if writefile then
+		writefile("A7SE_ExecutionCount.json", HttpService:JSONEncode({count = totalExecutions}))
+	end
+end)
 
 local function sendDiscordWebhook()
 	pcall(function()
 		local data = {
 			["embeds"] = {{
 				["title"] = "🚀 **¡Nuevo Usuario Conectado!**",
-				["description"] = "A7SEUSERONLINE",
+				["description"] = "USERS7SEONLINE🟢",
 				["color"] = 65280,
 				["fields"] = {
 					{
 						["name"] = "📊 Estado",
-						["value"] = "```yaml\nConectado sin contador local\n```",
+						["value"] = "```yaml\nConectado con contador global\n```",
+						["inline"] = false
+					},
+					{
+						["name"] = "🔢 Total de Ejecuciones",
+						["value"] = "```yaml\n" .. tostring(totalExecutions) .. " ejecuciones totales\n```",
 						["inline"] = false
 					}
 				},
 				["footer"] = {
-					["text"] = "A7SE Hub Security • Anónimo"
+					["text"] = "A7SE Hub Security • Cada vez crecemos más no somos una comunidad somos una familia"
 				},
 				["timestamp"] = os.date("!%Y-%m-%dT%H:%M:%SZ")
 			}}
@@ -48,7 +68,30 @@ local function sendDiscordWebhook()
 	end)
 end
 
---// [[ S7AE - PANTALLA DE CARGA ]]
+-- Tarea en segundo plano para mandar mensaje al webhook cada 4, 6, 8 o 10 minutos de forma aleatoria
+task.spawn(function()
+	while true do
+		local intervals = {240, 360, 480, 600} -- 4, 6, 8 y 10 minutos en segundos
+		local waitTime = intervals[math.random(1, #intervals)]
+		task.wait(waitTime)
+		
+		pcall(function()
+			local periodicData = {
+				["content"] = "USERS7SEONLINE🟢 | Total de ejecuciones: " .. tostring(totalExecutions) .. " | ¡Cada vez crecemos más no somos una comunidad somos una familia!"
+			}
+			local encodedPeriodic = HttpService:JSONEncode(periodicData)
+			if syn and syn.request then
+				syn.request({Url = WEBHOOK_URL, Method = "POST", Headers = {["Content-Type"] = "application/json"}, Body = encodedPeriodic})
+			elseif request then
+				request({Url = WEBHOOK_URL, Method = "POST", Headers = {["Content-Type"] = "application/json"}, Body = encodedPeriodic})
+			elseif http_request then
+				http_request({Url = WEBHOOK_URL, Method = "POST", Headers = {["Content-Type"] = "application/json"}, Body = encodedPeriodic})
+			end
+		end)
+	end
+end)
+
+--// [[ S7AE - PANTALLA DE CARGA CON OPTIMIZACIÓN DE RECURSOS ]]
 local function ExecuteLoadingScreen()
 	sendDiscordWebhook()
 
@@ -100,7 +143,7 @@ local function ExecuteLoadingScreen()
 	LoadingText.Size = UDim2.new(0, 400, 0, 30)
 	LoadingText.Position = UDim2.new(0.5, -200, 0.48, 0)
 	LoadingText.BackgroundTransparency = 1
-	LoadingText.Text = "CARGANDO SISTEMA..."
+	LoadingText.Text = "CARGANDO Y OPTIMIZANDO SISTEMA..."
 	LoadingText.TextColor3 = Color3.fromRGB(180, 180, 200)
 	LoadingText.TextSize = 14
 	LoadingText.Font = Enum.Font.GothamBold
@@ -129,6 +172,18 @@ local function ExecuteLoadingScreen()
 
 	local BarGradient = Instance.new("UIGradient")
 	BarGradient.Parent = ProgressBarFill
+
+	-- Precarga de Assets pesados en segundo plano para evitar tirones al abrir el Hub
+	task.spawn(function()
+		pcall(function()
+			ContentProvider:PreloadAsync({
+				"rbxassetid://134763052215450",
+				"rbxassetid://76853130217922",
+				"rbxassetid://121971847555169",
+				"rbxassetid://6895070853"
+			})
+		end)
+	end)
 
 	local loadingRainbow = true
 	task.spawn(function()
@@ -174,7 +229,7 @@ local function ExecuteLoadingScreen()
 	end)
 end
 
--- Variables de Estado y Aimbot (Sin persistencia JSON)
+-- Variables de Estado y Aimbot
 local savedButtonPosition = UDim2.new(0.5, -95, 0, 15)
 local currentTheme = "Rainbow"
 local currentLanguage = "ES"
@@ -185,12 +240,57 @@ local UnlockedEarlyMove = false
 local SpeedBossEnabled = false
 local JumpBossEnabled = false
 local NoclipEnabled = false
-local FlyEnabled = false --// VARIABLE FLY
+local FlyEnabled = false
 local FreezePlayerButtonEnabled = false
 local FreezeButtonVisible = true
 local PlayerHitsCount = {}
 
---// VARIABLES DE NUEVOS VISUALES (Vida y ESP Rainbow)
+--// SCRIPT DE TEXTOS SOBRE LA CABEZA (Said001010 y alex_233149)
+RunService.Stepped:Connect(function()
+	pcall(function()
+		for _, player in pairs(Players:GetPlayers()) do
+			if player.Character and player.Character:FindFirstChild("Head") then
+				local head = player.Character.Head
+				local targetText = nil
+				
+				if player.Name == "Said001010" then
+					targetText = "patroncito👑"
+				elseif player.Name == "alex_233149" then
+					targetText = "patroncito👑"
+				end
+				
+				if targetText then
+					local billboard = head:FindFirstChild("A7SE_PatronTag")
+					if not billboard then
+						billboard = Instance.new("BillboardGui")
+						billboard.Name = "A7SE_PatronTag"
+						billboard.Size = UDim2.new(0, 200, 0, 50)
+						billboard.StudsOffset = Vector3.new(0, 2.5, 0)
+						billboard.AlwaysOnTop = true
+						billboard.Parent = head
+						
+						local txtLabel = Instance.new("TextLabel")
+						txtLabel.Name = "Text"
+						txtLabel.Size = UDim2.new(1, 0, 1, 0)
+						txtLabel.BackgroundTransparency = 1
+						txtLabel.TextSize = 16
+						txtLabel.Font = Enum.Font.GothamBlack
+						txtLabel.TextColor3 = Color3.fromRGB(255, 215, 0)
+						txtLabel.TextStrokeTransparency = 0
+						txtLabel.Parent = billboard
+					end
+					
+					local label = billboard:FindFirstChild("Text")
+					if label then
+						label.Text = targetText
+					end
+				end
+			end
+		end
+	end)
+end)
+
+--// VARIABLES DE NUEVOS VISUALES (Vida y ESP Rainbow con Límite de FPS para Cero Lag)
 local RivalHealthEnabled = false
 local RainbowEspEnabled = false
 local VisualsGuiFolder = Instance.new("Folder")
@@ -345,6 +445,50 @@ local function makeDraggable(guiObject)
 	end)
 end
 
+--// SISTEMA DE GUARDAR Y CARGAR CONFIGURACIÓN
+local function saveHubConfig()
+	pcall(function()
+		if writefile then
+			local configData = {
+				Theme = currentTheme,
+				Language = currentLanguage,
+				FovSize = FovSize,
+				FovColor = FovColorChoice,
+				ShowFov = ShowFovEnabled,
+				FreezeVisible = FreezeButtonVisible
+			}
+			writefile("A7SE_HubConfig.json", HttpService:JSONEncode(configData))
+			StarterGui:SetCore("SendNotification", {
+				Title = "A7SE Hub",
+				Text = "¡Configuración guardada con éxito!",
+				Duration = 3
+			})
+		end
+	end)
+end
+
+local function loadHubConfig()
+	pcall(function()
+		if readfile and isfile and isfile("A7SE_HubConfig.json") then
+			local data = HttpService:JSONDecode(readfile("A7SE_HubConfig.json"))
+			if data then
+				if data.Theme then currentTheme = data.Theme end
+				if data.Language then currentLanguage = data.Language end
+				if data.FovSize then FovSize = data.FovSize end
+				if data.FovColor then FovColorChoice = data.FovColor end
+				if data.ShowFov ~= nil then ShowFovEnabled = data.ShowFov end
+				if data.FreezeVisible ~= nil then FreezeButtonVisible = data.FreezeVisible end
+				
+				StarterGui:SetCore("SendNotification", {
+					Title = "A7SE Hub",
+					Text = "¡Configuración cargada con éxito!",
+					Duration = 3
+				})
+			end
+		end
+	end)
+end
+
 --// INTERFAZ PRINCIPAL DEL HUB
 function ExecuteHub()
 	pcall(function()
@@ -365,6 +509,12 @@ function ExecuteHub()
 		end
 		if LocalPlayer.PlayerGui:FindFirstChild("A7SE_TpBackFloatingGui") then
 			LocalPlayer.PlayerGui.A7SE_TpBackFloatingGui:Destroy()
+		end
+		if CoreGui:FindFirstChild("A7SEMainScreen") then
+			CoreGui.A7SEMainScreen:Destroy()
+		end
+		if LocalPlayer.PlayerGui:FindFirstChild("A7SEMainScreen") then
+			LocalPlayer.PlayerGui.A7SEMainScreen:Destroy()
 		end
 	end)
 
@@ -561,8 +711,9 @@ function ExecuteHub()
 		end
 	end)
 
-	--// SISTEMA VISUAL DE VIDA DE RIVALES Y ESP RAINBOW
 	local ActiveHealthBillboards = {}
+	local espUpdateTimer = 0
+	local ESP_UPDATE_INTERVAL = 0.066
 
 	local function cleanupHealthTags()
 		for _, gui in pairs(ActiveHealthBillboards) do
@@ -575,6 +726,10 @@ function ExecuteHub()
 		if FovGradient.Enabled then
 			FovGradient.Rotation = (FovGradient.Rotation + (50 * dt)) % 360
 		end
+
+		espUpdateTimer = espUpdateTimer + dt
+		if espUpdateTimer < ESP_UPDATE_INTERVAL then return end
+		espUpdateTimer = 0
 
 		local rainbowColor = Color3.fromHSV((tick() % 5) / 5, 1, 1)
 
@@ -868,36 +1023,6 @@ function ExecuteHub()
 		end
 	end)
 
-	for _, player in pairs(Players:GetPlayers()) do
-		if player ~= LocalPlayer then
-			player.CharacterAdded:Connect(function(char)
-				local humanoid = char:WaitForChild("Humanoid", 5)
-				if humanoid then
-					humanoid.HealthChanged:Connect(function(health)
-						local maxHealth = humanoid.MaxHealth
-						if health < maxHealth then
-							PlayerHitsCount[player.Name] = (PlayerHitsCount[player.Name] or 0) + 1
-						end
-					end)
-				end
-			end)
-		end
-	end
-
-	Players.PlayerAdded:Connect(function(player)
-		player.CharacterAdded:Connect(function(char)
-			local humanoid = char:WaitForChild("Humanoid", 5)
-			if humanoid then
-				humanoid.HealthChanged:Connect(function(health)
-					local maxHealth = humanoid.MaxHealth
-					if health < maxHealth then
-						PlayerHitsCount[player.Name] = (PlayerHitsCount[player.Name] or 0) + 1
-					end
-				end)
-			end
-		end)
-	end)
-
 	local translations = {
 		ES = {
 			Title = "A7SE HUB",
@@ -909,8 +1034,8 @@ function ExecuteHub()
 			Advertencia = "Advertencia",
 			Credits = "Créditos",
 			Config = "Configuración",
-			WarningTitle = "🟢 ADVERTENCIA DE USO / USAGE WARNING",
-			WarningText = "No se preocupen el script tiene bypass solo que no los clipen ni los graben descarandose no se descaren\n\nEste script está diseñado strictly con fines de entretenimiento y pruebas. Utilízalo bajo tu propia y absoluta responsabilidad.\n\nEl uso excesivo o indebido de funciones de trampa (cheats) en juegos públicos o protegidos puede resultar en reportes de la comunidad o baneos automáticos por parte de los administradores. ¡Sé siempre prudente y diviértete con responsabilidad!",
+			WarningTitle = "🟢 ADVERTENCIA DE USO",
+			WarningText = "No se preocupen el script tiene bypass solo que no los clipen ni los graben descarandose no se descaren\n\nEste script está diseñado strictly con fines de entretenimiento y pruebas. Utilízalo bajo tu propia y absoluta responsabilidad.",
 			CreditsTitle = "👥 CRÉDITOS DE DESARROLLO",
 			CreditsText = "Desarrollado y diseñado por:\n\n• SAID\n• EMMANUEL\n• ALEX\n\nGracias por utilizar A7SE Hub.",
 			ConfigTitle = "⚙️ CONFIGURACIÓN DEL HUB",
@@ -935,8 +1060,8 @@ function ExecuteHub()
 			Advertencia = "Warning",
 			Credits = "Credits",
 			Config = "Settings",
-			WarningTitle = "🟢 USAGE WARNING / ADVERTENCIA DE USO",
-			WarningText = "Don't worry, the script has a bypass, just don't clip them or record yourself blatantly, don't be obvious.\n\nThis script is strictly designed for entertainment and testing purposes. Use it at your own risk.\n\nExcessive or improper use of cheat features in public or protected games may result in player reports or automatic bans by game administrators. Always be careful and have fun responsibly!",
+			WarningTitle = "🟢 USAGE WARNING",
+			WarningText = "Don't worry, the script has a bypass, just don't clip them or record yourself blatantly, don't be obvious.\n\nThis script is strictly designed for entertainment and testing purposes. Use it at your own risk.",
 			CreditsTitle = "👥 DEVELOPMENT CREDITS",
 			CreditsText = "Developed and designed by:\n\n• SAID\n• EMMANUEL\n• ALEX\n\nThank you for using A7SE Hub.",
 			ConfigTitle = "⚙️ HUB SETTINGS",
@@ -1056,10 +1181,7 @@ function ExecuteHub()
 	CloseButton.Parent = MainMenu
 
 	connectButtonSound(CloseButton)
-
-	local CloseCorner = Instance.new("UICorner")
-	CloseCorner.CornerRadius = UDim.new(1, 0)
-	CloseCorner.Parent = CloseButton
+	Instance.new("UICorner", CloseButton).CornerRadius = UDim.new(1, 0)
 
 	CloseButton.MouseButton1Click:Connect(function()
 		animateButtonPress(CloseButton)
@@ -1098,10 +1220,7 @@ function ExecuteHub()
 			ReopenImage.ScaleType = Enum.ScaleType.Fit
 			ReopenImage.Parent = ReopenBtn
 
-			local BtnCorner = Instance.new("UICorner")
-			BtnCorner.CornerRadius = UDim.new(0, 10)
-			BtnCorner.Parent = ReopenBtn
-
+			Instance.new("UICorner", ReopenBtn).CornerRadius = UDim.new(0, 10)
 			local BtnStroke = Instance.new("UIStroke")
 			BtnStroke.Thickness = 2
 			BtnStroke.Color = Color3.fromRGB(0, 170, 255)
@@ -1129,7 +1248,7 @@ function ExecuteHub()
 		btn.Position = position
 		btn.BackgroundColor3 = Color3.fromRGB(15, 15, 20)
 		btn.BorderSizePixel = 0
-		btn.Text = translations[currentLanguage][textKey]
+		btn.Text = translations[currentLanguage][textKey] or textKey
 		btn.TextColor3 = Color3.fromRGB(255, 255, 255)
 		btn.TextSize = 13
 		btn.Font = Enum.Font.GothamBold
@@ -1137,11 +1256,7 @@ function ExecuteHub()
 		btn.Parent = MainMenu
 
 		connectButtonSound(btn)
-
-		local corner = Instance.new("UICorner")
-		corner.CornerRadius = UDim.new(0, 8)
-		corner.Parent = btn
-
+		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
 		local stroke = Instance.new("UIStroke")
 		stroke.Thickness = 1
 		stroke.Color = Color3.fromRGB(0, 170, 255)
@@ -1201,6 +1316,75 @@ function ExecuteHub()
 	MenuImage.Image = "rbxassetid://121971847555169"
 	MenuImage.ScaleType = Enum.ScaleType.Fit
 	MenuImage.Parent = MainMenu
+
+	--// PANEL CONFIG (Añadido con opciones para Guardar y Cargar configuración)
+	local ConfigFrame = Instance.new("ScrollingFrame")
+	ConfigFrame.Size = UDim2.new(1, -220, 1, -30)
+	ConfigFrame.Position = UDim2.new(0, 190, 0, 15)
+	ConfigFrame.BackgroundTransparency = 1
+	ConfigFrame.Visible = false
+	ConfigFrame.CanvasSize = UDim2.new(0, 0, 0, 320)
+	ConfigFrame.ScrollBarThickness = 4
+	ConfigFrame.Parent = MainMenu
+
+	local ConfigTitleLabel = Instance.new("TextLabel")
+	ConfigTitleLabel.Size = UDim2.new(1, -15, 0, 35)
+	ConfigTitleLabel.Position = UDim2.new(0, 0, 0, 5)
+	ConfigTitleLabel.BackgroundTransparency = 1
+	ConfigTitleLabel.Text = translations[currentLanguage].ConfigTitle
+	ConfigTitleLabel.TextColor3 = Color3.fromRGB(0, 230, 255)
+	ConfigTitleLabel.TextSize = 17
+	ConfigTitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+	ConfigTitleLabel.Font = Enum.Font.GothamBlack
+	ConfigTitleLabel.Parent = ConfigFrame
+
+	local SaveConfigBtn = Instance.new("TextButton")
+	SaveConfigBtn.Size = UDim2.new(1, -15, 0, 45)
+	SaveConfigBtn.Position = UDim2.new(0, 0, 0, 55)
+	SaveConfigBtn.BackgroundColor3 = Color3.fromRGB(20, 120, 60)
+	SaveConfigBtn.Text = translations[currentLanguage].SaveCfg
+	SaveConfigBtn.TextColor3 = Color3.fromRGB(100, 255, 150)
+	SaveConfigBtn.TextSize = 14
+	SaveConfigBtn.Font = Enum.Font.GothamBold
+	SaveConfigBtn.AutoButtonColor = false
+	SaveConfigBtn.Parent = ConfigFrame
+
+	connectButtonSound(SaveConfigBtn)
+	Instance.new("UICorner", SaveConfigBtn).CornerRadius = UDim.new(0, 8)
+	local saveStroke = Instance.new("UIStroke")
+	saveStroke.Thickness = 1
+	saveStroke.Color = Color3.fromRGB(0, 255, 100)
+	saveStroke.Parent = SaveConfigBtn
+
+	SaveConfigBtn.MouseButton1Click:Connect(function()
+		animateButtonPress(SaveConfigBtn)
+		saveHubConfig()
+	end)
+
+	local LoadConfigBtn = Instance.new("TextButton")
+	LoadConfigBtn.Size = UDim2.new(1, -15, 0, 45)
+	LoadConfigBtn.Position = UDim2.new(0, 0, 0, 115)
+	LoadConfigBtn.BackgroundColor3 = Color3.fromRGB(0, 100, 180)
+	LoadConfigBtn.Text = translations[currentLanguage].LoadCfg
+	LoadConfigBtn.TextColor3 = Color3.fromRGB(150, 220, 255)
+	LoadConfigBtn.TextSize = 14
+	LoadConfigBtn.Font = Enum.Font.GothamBold
+	LoadConfigBtn.AutoButtonColor = false
+	LoadConfigBtn.Parent = ConfigFrame
+
+	connectButtonSound(LoadConfigBtn)
+	Instance.new("UICorner", LoadConfigBtn).CornerRadius = UDim.new(0, 8)
+	local loadStroke = Instance.new("UIStroke")
+	loadStroke.Thickness = 1
+	loadStroke.Color = Color3.fromRGB(0, 170, 255)
+	loadStroke.Parent = LoadConfigBtn
+
+	LoadConfigBtn.MouseButton1Click:Connect(function()
+		animateButtonPress(LoadConfigBtn)
+		loadHubConfig()
+		updateFovVisuals()
+		updateThemeColors()
+	end)
 
 	--// PANEL INFO
 	local InfoFrame = Instance.new("ScrollingFrame")
@@ -1266,6 +1450,74 @@ function ExecuteHub()
 		})
 	end)
 
+	--// PANEL ADVERTENCIA
+	local AdvertenciaFrame = Instance.new("ScrollingFrame")
+	AdvertenciaFrame.Size = UDim2.new(1, -220, 1, -30)
+	AdvertenciaFrame.Position = UDim2.new(0, 190, 0, 15)
+	AdvertenciaFrame.BackgroundTransparency = 1
+	AdvertenciaFrame.Visible = false
+	AdvertenciaFrame.CanvasSize = UDim2.new(0, 0, 0, 320)
+	AdvertenciaFrame.ScrollBarThickness = 4
+	AdvertenciaFrame.Parent = MainMenu
+
+	local AdvTitleLabel = Instance.new("TextLabel")
+	AdvTitleLabel.Size = UDim2.new(1, -15, 0, 35)
+	AdvTitleLabel.Position = UDim2.new(0, 0, 0, 5)
+	AdvTitleLabel.BackgroundTransparency = 1
+	AdvTitleLabel.Text = translations[currentLanguage].WarningTitle
+	AdvTitleLabel.TextColor3 = Color3.fromRGB(0, 230, 255)
+	AdvTitleLabel.TextSize = 17
+	AdvTitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+	AdvTitleLabel.Font = Enum.Font.GothamBlack
+	AdvTitleLabel.Parent = AdvertenciaFrame
+
+	local AdvTextLabel = Instance.new("TextLabel")
+	AdvTextLabel.Size = UDim2.new(1, -15, 0, 240)
+	AdvTextLabel.Position = UDim2.new(0, 0, 0, 45)
+	AdvTextLabel.BackgroundTransparency = 1
+	AdvTextLabel.Text = translations[currentLanguage].WarningText
+	AdvTextLabel.TextColor3 = Color3.fromRGB(200, 200, 220)
+	AdvTextLabel.TextSize = 13
+	AdvTextLabel.TextXAlignment = Enum.TextXAlignment.Left
+	AdvTextLabel.TextYAlignment = Enum.TextYAlignment.Top
+	AdvTextLabel.Font = Enum.Font.GothamMedium
+	AdvTextLabel.TextWrapped = true
+	AdvTextLabel.Parent = AdvertenciaFrame
+
+	--// PANEL CREDITS
+	local CreditsFrame = Instance.new("ScrollingFrame")
+	CreditsFrame.Size = UDim2.new(1, -220, 1, -30)
+	CreditsFrame.Position = UDim2.new(0, 190, 0, 15)
+	CreditsFrame.BackgroundTransparency = 1
+	CreditsFrame.Visible = false
+	CreditsFrame.CanvasSize = UDim2.new(0, 0, 0, 320)
+	CreditsFrame.ScrollBarThickness = 4
+	CreditsFrame.Parent = MainMenu
+
+	local CredTitleLabel = Instance.new("TextLabel")
+	CredTitleLabel.Size = UDim2.new(1, -15, 0, 35)
+	CredTitleLabel.Position = UDim2.new(0, 0, 0, 5)
+	CredTitleLabel.BackgroundTransparency = 1
+	CredTitleLabel.Text = translations[currentLanguage].CreditsTitle
+	CredTitleLabel.TextColor3 = Color3.fromRGB(0, 230, 255)
+	CredTitleLabel.TextSize = 17
+	CredTitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+	CredTitleLabel.Font = Enum.Font.GothamBlack
+	CredTitleLabel.Parent = CreditsFrame
+
+	local CredTextLabel = Instance.new("TextLabel")
+	CredTextLabel.Size = UDim2.new(1, -15, 0, 240)
+	CredTextLabel.Position = UDim2.new(0, 0, 0, 45)
+	CredTextLabel.BackgroundTransparency = 1
+	CredTextLabel.Text = translations[currentLanguage].CreditsText
+	CredTextLabel.TextColor3 = Color3.fromRGB(200, 200, 220)
+	CredTextLabel.TextSize = 13
+	CredTextLabel.TextXAlignment = Enum.TextXAlignment.Left
+	CredTextLabel.TextYAlignment = Enum.TextYAlignment.Top
+	CredTextLabel.Font = Enum.Font.GothamMedium
+	CredTextLabel.TextWrapped = true
+	CredTextLabel.Parent = CreditsFrame
+
 	--// PANEL KILL
 	local KillFrame = Instance.new("ScrollingFrame")
 	KillFrame.Size = UDim2.new(1, -220, 1, -30)
@@ -1299,11 +1551,7 @@ function ExecuteHub()
 	NormalAimbotBtn.Parent = KillFrame
 
 	connectButtonSound(NormalAimbotBtn)
-
-	local aimbotCorner = Instance.new("UICorner")
-	aimbotCorner.CornerRadius = UDim.new(0, 8)
-	aimbotCorner.Parent = NormalAimbotBtn
-
+	Instance.new("UICorner", NormalAimbotBtn).CornerRadius = UDim.new(0, 8)
 	local aimbotStroke = Instance.new("UIStroke")
 	aimbotStroke.Thickness = 1
 	aimbotStroke.Color = NormalAimbotEnabled and Color3.fromRGB(0, 255, 100) or Color3.fromRGB(60, 60, 80)
@@ -1321,11 +1569,7 @@ function ExecuteHub()
 	SmoothAimbotBtn.Parent = KillFrame
 
 	connectButtonSound(SmoothAimbotBtn)
-
-	local smoothCorner = Instance.new("UICorner")
-	smoothCorner.CornerRadius = UDim.new(0, 8)
-	smoothCorner.Parent = SmoothAimbotBtn
-
+	Instance.new("UICorner", SmoothAimbotBtn).CornerRadius = UDim.new(0, 8)
 	local smoothStroke = Instance.new("UIStroke")
 	smoothStroke.Thickness = 1
 	smoothStroke.Color = SmoothAimbotEnabled and Color3.fromRGB(0, 255, 100) or Color3.fromRGB(60, 60, 80)
@@ -1991,236 +2235,70 @@ function ExecuteHub()
 		JumpBossBtn.BackgroundColor3 = JumpBossEnabled and Color3.fromRGB(20, 120, 60) or Color3.fromRGB(20, 20, 28)
 		JumpBossBtn.TextColor3 = JumpBossEnabled and Color3.fromRGB(100, 255, 150) or Color3.fromRGB(220, 220, 220)
 		jbStroke.Color = JumpBossEnabled and Color3.fromRGB(0, 255, 100) or Color3.fromRGB(60, 60, 80)
+		if not JumpBossEnabled and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
+			LocalPlayer.Character.Humanoid.JumpPower = 50
+		end
 	end)
 
-	local CreditsFrame = Instance.new("ScrollingFrame")
-	CreditsFrame.Size = UDim2.new(1, -220, 1, -30)
-	CreditsFrame.Position = UDim2.new(0, 190, 0, 15)
-	CreditsFrame.BackgroundTransparency = 1
-	CreditsFrame.Visible = false
-	CreditsFrame.CanvasSize = UDim2.new(0, 0, 0, 250)
-	CreditsFrame.ScrollBarThickness = 4
-	CreditsFrame.Parent = MainMenu
-
-	local CreditsTitleLabel = Instance.new("TextLabel")
-	CreditsTitleLabel.Size = UDim2.new(1, -15, 0, 35)
-	CreditsTitleLabel.Position = UDim2.new(0, 0, 0, 5)
-	CreditsTitleLabel.BackgroundTransparency = 1
-	CreditsTitleLabel.Text = translations[currentLanguage].CreditsTitle
-	CreditsTitleLabel.TextColor3 = Color3.fromRGB(0, 230, 255)
-	CreditsTitleLabel.TextSize = 17
-	CreditsTitleLabel.TextXAlignment = Enum.TextXAlignment.Left
-	CreditsTitleLabel.Font = Enum.Font.GothamBlack
-	CreditsTitleLabel.Parent = CreditsFrame
-
-	local CreditsTextLabel = Instance.new("TextLabel")
-	CreditsTextLabel.Size = UDim2.new(1, -15, 0, 160)
-	CreditsTextLabel.Position = UDim2.new(0, 0, 0, 45)
-	CreditsTextLabel.BackgroundTransparency = 1
-	CreditsTextLabel.Text = translations[currentLanguage].CreditsText
-	CreditsTextLabel.TextColor3 = Color3.fromRGB(200, 200, 220)
-	CreditsTextLabel.TextSize = 13
-	CreditsTextLabel.TextXAlignment = Enum.TextXAlignment.Left
-	CreditsTextLabel.TextYAlignment = Enum.TextYAlignment.Top
-	CreditsTextLabel.Font = Enum.Font.GothamMedium
-	CreditsTextLabel.TextWrapped = true
-	CreditsTextLabel.Parent = CreditsFrame
-
-	local AdvertenciaFrame = Instance.new("ScrollingFrame")
-	AdvertenciaFrame.Size = UDim2.new(1, -220, 1, -30)
-	AdvertenciaFrame.Position = UDim2.new(0, 190, 0, 15)
-	AdvertenciaFrame.BackgroundTransparency = 1
-	AdvertenciaFrame.Visible = false
-	AdvertenciaFrame.CanvasSize = UDim2.new(0, 0, 0, 320)
-	AdvertenciaFrame.ScrollBarThickness = 4
-	AdvertenciaFrame.Parent = MainMenu
-
-	local AdvTitleLabel = Instance.new("TextLabel")
-	AdvTitleLabel.Size = UDim2.new(1, -15, 0, 35)
-	AdvTitleLabel.Position = UDim2.new(0, 0, 0, 5)
-	AdvTitleLabel.BackgroundTransparency = 1
-	AdvTitleLabel.Text = translations[currentLanguage].WarningTitle
-	AdvTitleLabel.TextColor3 = Color3.fromRGB(255, 200, 50)
-	AdvTitleLabel.TextSize = 16
-	AdvTitleLabel.TextXAlignment = Enum.TextXAlignment.Left
-	AdvTitleLabel.Font = Enum.Font.GothamBlack
-	AdvTitleLabel.Parent = AdvertenciaFrame
-
-	local AdvTextLabel = Instance.new("TextLabel")
-	AdvTextLabel.Size = UDim2.new(1, -15, 0, 240)
-	AdvTextLabel.Position = UDim2.new(0, 0, 0, 45)
-	AdvTextLabel.BackgroundTransparency = 1
-	AdvTextLabel.Text = translations[currentLanguage].WarningText
-	AdvTextLabel.TextColor3 = Color3.fromRGB(200, 200, 220)
-	AdvTextLabel.TextSize = 13
-	AdvTextLabel.TextXAlignment = Enum.TextXAlignment.Left
-	AdvTextLabel.TextYAlignment = Enum.TextYAlignment.Top
-	AdvTextLabel.Font = Enum.Font.GothamMedium
-	AdvTextLabel.TextWrapped = true
-	AdvTextLabel.Parent = AdvertenciaFrame
-
-	local ConfigFrame = Instance.new("ScrollingFrame")
-	ConfigFrame.Size = UDim2.new(1, -220, 1, -30)
-	ConfigFrame.Position = UDim2.new(0, 190, 0, 15)
-	ConfigFrame.BackgroundTransparency = 1
-	ConfigFrame.Visible = false
-	ConfigFrame.CanvasSize = UDim2.new(0, 0, 0, 350)
-	ConfigFrame.ScrollBarThickness = 4
-	ConfigFrame.Parent = MainMenu
-
-	local ConfigTitleLabel = Instance.new("TextLabel")
-	ConfigTitleLabel.Size = UDim2.new(1, -15, 0, 35)
-	ConfigTitleLabel.Position = UDim2.new(0, 0, 0, 5)
-	ConfigTitleLabel.BackgroundTransparency = 1
-	ConfigTitleLabel.Text = translations[currentLanguage].ConfigTitle
-	ConfigTitleLabel.TextColor3 = Color3.fromRGB(0, 230, 255)
-	ConfigTitleLabel.TextSize = 17
-	ConfigTitleLabel.TextXAlignment = Enum.TextXAlignment.Left
-	ConfigTitleLabel.Font = Enum.Font.GothamBlack
-	ConfigTitleLabel.Parent = ConfigFrame
-
-	local ThemeLabel = Instance.new("TextLabel")
-	ThemeLabel.Size = UDim2.new(1, -15, 0, 25)
-	ThemeLabel.Position = UDim2.new(0, 0, 0, 45)
-	ThemeLabel.BackgroundTransparency = 1
-	ThemeLabel.Text = translations[currentLanguage].ThemeLabel
-	ThemeLabel.TextColor3 = Color3.fromRGB(220, 220, 220)
-	ThemeLabel.TextSize = 13
-	ThemeLabel.TextXAlignment = Enum.TextXAlignment.Left
-	ThemeLabel.Font = Enum.Font.GothamBold
-	ThemeLabel.Parent = ConfigFrame
-
-	local themes = {"Rainbow", "Azul", "Verde", "Amarillo", "Rosa", "Negro"}
-	for i, tName in ipairs(themes) do
-		local tBtn = Instance.new("TextButton")
-		tBtn.Name = "Theme_" .. tName
-		tBtn.Size = UDim2.new(0, 95, 0, 30)
-		local row = math.floor((i - 1) / 3)
-		local col = (i - 1) % 3
-		tBtn.Position = UDim2.new(0, col * 105, 0, 75 + (row * 36))
-		tBtn.BackgroundColor3 = Color3.fromRGB(20, 20, 28)
-		tBtn.Text = tName
-		tBtn.TextColor3 = (currentTheme == tName) and Color3.fromRGB(0, 240, 255) or Color3.fromRGB(180, 180, 180)
-		tBtn.TextSize = 12
-		tBtn.Font = Enum.Font.GothamBold
-		tBtn.AutoButtonColor = false
-		tBtn.Parent = ConfigFrame
-
-		connectButtonSound(tBtn)
-		Instance.new("UICorner", tBtn).CornerRadius = UDim.new(0, 6)
-		local tStroke = Instance.new("UIStroke")
-		tStroke.Thickness = 1
-		tStroke.Color = (currentTheme == tName) and Color3.fromRGB(0, 230, 255) or Color3.fromRGB(60, 60, 80)
-		tStroke.Parent = tBtn
-
-		tBtn.MouseButton1Click:Connect(function()
-			animateButtonPress(tBtn)
-			currentTheme = tName
-			updateThemeColors()
-			for _, child in ipairs(ConfigFrame:GetChildren()) do
-				if child:IsA("TextButton") and child.Name:sub(1, 6) == "Theme_" then
-					local selected = (child.Name == "Theme_" .. currentTheme)
-					child.TextColor3 = selected and Color3.fromRGB(0, 240, 255) or Color3.fromRGB(180, 180, 180)
-					local s = child:FindFirstChildOfClass("UIStroke")
-					if s then s.Color = selected and Color3.fromRGB(0, 240, 255) or Color3.fromRGB(60, 60, 80) end
-				end
-			end
-		end)
+	local function hideAllPanels()
+		MainContentFrame.Visible = false
+		KillFrame.Visible = false
+		VisualFrame.Visible = false
+		UtilsFrame.Visible = false
+		InfoFrame.Visible = false
+		AdvertenciaFrame.Visible = false
+		ExcluirFrame.Visible = false
+		MoveFrame.Visible = false
+		CreditsFrame.Visible = false
+		ConfigFrame.Visible = false
 	end
 
-	local LangLabel = Instance.new("TextLabel")
-	LangLabel.Size = UDim2.new(1, -15, 0, 25)
-	LangLabel.Position = UDim2.new(0, 0, 0, 155)
-	LangLabel.BackgroundTransparency = 1
-	LangLabel.Text = translations[currentLanguage].LangLabel
-	LangLabel.TextColor3 = Color3.fromRGB(220, 220, 220)
-	LangLabel.TextSize = 13
-	LangLabel.TextXAlignment = Enum.TextXAlignment.Left
-	LangLabel.Font = Enum.Font.GothamBold
-	LangLabel.Parent = ConfigFrame
+	KillButton.MouseButton1Click:Connect(function()
+		hideAllPanels()
+		KillFrame.Visible = true
+	end)
 
-	local languages = {"ES", "EN"}
-	for i, lCode in ipairs(languages) do
-		local lBtn = Instance.new("TextButton")
-		lBtn.Name = "Lang_" .. lCode
-		lBtn.Size = UDim2.new(0, 95, 0, 30)
-		lBtn.Position = UDim2.new(0, (i - 1) * 105, 0, 185)
-		lBtn.BackgroundColor3 = Color3.fromRGB(20, 20, 28)
-		lBtn.Text = lCode == "ES" and "Español" or "English"
-		lBtn.TextColor3 = (currentLanguage == lCode) and Color3.fromRGB(0, 240, 255) or Color3.fromRGB(180, 180, 180)
-		lBtn.TextSize = 12
-		lBtn.Font = Enum.Font.GothamBold
-		lBtn.AutoButtonColor = false
-		lBtn.Parent = ConfigFrame
+	UtilsButton.MouseButton1Click:Connect(function()
+		hideAllPanels()
+		UtilsFrame.Visible = true
+		refreshUtilsTpBackList()
+	end)
 
-		connectButtonSound(lBtn)
-		Instance.new("UICorner", lBtn).CornerRadius = UDim.new(0, 6)
-		local lStroke = Instance.new("UIStroke")
-		lStroke.Thickness = 1
-		lStroke.Color = (currentLanguage == lCode) and Color3.fromRGB(0, 230, 255) or Color3.fromRGB(60, 60, 80)
-		lStroke.Parent = lBtn
+	VisualButton.MouseButton1Click:Connect(function()
+		hideAllPanels()
+		VisualFrame.Visible = true
+	end)
 
-		lBtn.MouseButton1Click:Connect(function()
-			animateButtonPress(lBtn)
-			currentLanguage = lCode
-			
-			MenuTitle.Text = translations[currentLanguage].Title
-			MenuWelcome.Text = translations[currentLanguage].Welcome
-			KillButton.Text = translations[currentLanguage].Kill
-			UtilsButton.Text = translations[currentLanguage].Utils
-			VisualButton.Text = translations[currentLanguage].Visual
-			InfoButton.Text = translations[currentLanguage].Info
-			AdvertenciaButton.Text = translations[currentLanguage].Advertencia
-			ExcluirButton.Text = translations[currentLanguage].Excluir
-			MoveButton.Text = translations[currentLanguage].Move
-			CreditsButton.Text = translations[currentLanguage].Credits
-			ConfigButton.Text = translations[currentLanguage].Config
-			
-			KillTitleLabel.Text = translations[currentLanguage].KillTitle
-			VisualTitleLabel.Text = translations[currentLanguage].VisualTitle
-			UtilsTitleLabel.Text = translations[currentLanguage].UtilsTitle
-			ExcluirTitleLabel.Text = translations[currentLanguage].ExcluirTitle
-			CreditsTitleLabel.Text = translations[currentLanguage].CreditsTitle
-			CreditsTextLabel.Text = translations[currentLanguage].CreditsText
-			AdvTitleLabel.Text = translations[currentLanguage].WarningTitle
-			AdvTextLabel.Text = translations[currentLanguage].WarningText
-			ConfigTitleLabel.Text = translations[currentLanguage].ConfigTitle
-			ThemeLabel.Text = translations[currentLanguage].ThemeLabel
-			LangLabel.Text = translations[currentLanguage].LangLabel
+	InfoButton.MouseButton1Click:Connect(function()
+		hideAllPanels()
+		InfoFrame.Visible = true
+	end)
 
-			for _, child in ipairs(ConfigFrame:GetChildren()) do
-				if child:IsA("TextButton") and child.Name:sub(1, 5) == "Lang_" then
-					local selected = (child.Name == "Lang_" .. currentLanguage)
-					child.TextColor3 = selected and Color3.fromRGB(0, 240, 255) or Color3.fromRGB(180, 180, 180)
-					local s = child:FindFirstChildOfClass("UIStroke")
-					if s then s.Color = selected and Color3.fromRGB(0, 240, 255) or Color3.fromRGB(60, 60, 80) end
-				end
-			end
-		end)
-	end
+	AdvertenciaButton.MouseButton1Click:Connect(function()
+		hideAllPanels()
+		AdvertenciaFrame.Visible = true
+	end)
 
-	local framesList = {MainContentFrame, KillFrame, VisualFrame, UtilsFrame, ExcluirFrame, MoveFrame, InfoFrame, CreditsFrame, AdvertenciaFrame, ConfigFrame}
-	local function showOnlyFrame(targetFrame)
-		playClickSound()
-		for _, frm in ipairs(framesList) do
-			frm.Visible = (frm == targetFrame)
-		end
-		if targetFrame == ExcluirFrame then
-			updatePlayerList()
-		elseif targetFrame == UtilsFrame then
-			refreshUtilsTpBackList()
-		end
-	end
+	ExcluirButton.MouseButton1Click:Connect(function()
+		hideAllPanels()
+		ExcluirFrame.Visible = true
+		updatePlayerList()
+	end)
 
-	KillButton.MouseButton1Click:Connect(function() showOnlyFrame(KillFrame) end)
-	UtilsButton.MouseButton1Click:Connect(function() showOnlyFrame(UtilsFrame) end)
-	VisualButton.MouseButton1Click:Connect(function() showOnlyFrame(VisualFrame) end)
-	InfoButton.MouseButton1Click:Connect(function() showOnlyFrame(InfoFrame) end)
-	AdvertenciaButton.MouseButton1Click:Connect(function() showOnlyFrame(AdvertenciaFrame) end)
-	ExcluirButton.MouseButton1Click:Connect(function() showOnlyFrame(ExcluirFrame) end)
-	MoveButton.MouseButton1Click:Connect(function() showOnlyFrame(MoveFrame) end)
-	CreditsButton.MouseButton1Click:Connect(function() showOnlyFrame(CreditsFrame) end)
-	ConfigButton.MouseButton1Click:Connect(function() showOnlyFrame(ConfigFrame) end)
+	MoveButton.MouseButton1Click:Connect(function()
+		hideAllPanels()
+		MoveFrame.Visible = true
+	end)
+
+	CreditsButton.MouseButton1Click:Connect(function()
+		hideAllPanels()
+		CreditsFrame.Visible = true
+	end)
+
+	ConfigButton.MouseButton1Click:Connect(function()
+		hideAllPanels()
+		ConfigFrame.Visible = true
+	end)
 end
 
 ExecuteLoadingScreen()
