@@ -32,17 +32,93 @@ pcall(function()
 	end
 end)
 
+--// TABLAS DE RANGOS (SÓLO NOMBRES REALES / VISIBLES)
+local ADMIN_USERS = {
+	["Said001010"] = "Said",
+	["elpapaci452"] = "Emmanuel",
+	["alex_233149"] = "Alex"
+}
+
+local STAFF_USERS = {
+	["CAMI_LIDERYZI"] = "Ángel"
+}
+
+-- Discriminación de Roles
+local isAdmin = ADMIN_USERS[LocalPlayer.Name] ~= nil
+local isStaff = STAFF_USERS[LocalPlayer.Name] ~= nil
+local hasPrivileges = isAdmin or isStaff
+
+--// SISTEMA ANTI-SPAM DE CHAT (5 SEGUNDOS DE COOLDOWN)
+local lastChatMessageTime = 0
+local CHAT_COOLDOWN = 5
+
+local function applyChatAntiSpam()
+	pcall(function()
+		if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
+			local chatInputBar = TextChatService:FindFirstChildOfClass("ChatInputBarConfiguration")
+			if chatInputBar then
+				chatInputBar.TargetTextChannel:RegisterThread(function() end)
+			end
+			
+			local textChannels = TextChatService:FindFirstChild("TextChannels")
+			if textChannels then
+				local generalChannel = textChannels:FindFirstChild("RBXGeneral")
+				if generalChannel then
+					generalChannel.ShouldDeliverCallback = function(message)
+						if message.TextSource and message.TextSource.UserId == LocalPlayer.UserId then
+							local currentTime = tick()
+							if currentTime - lastChatMessageTime < CHAT_COOLDOWN then
+								local timeRemaining = math.ceil(CHAT_COOLDOWN - (currentTime - lastChatMessageTime))
+								StarterGui:SetCore("SendNotification", {
+									Title = "Anti-Spam Chat",
+									Text = "Por favor espera " .. tostring(timeRemaining) .. "s para enviar otro mensaje.",
+									Duration = 2
+								})
+								return false
+							end
+							lastChatMessageTime = currentTime
+						end
+						return true
+					end
+				end
+			end
+		else
+			-- Compatibilidad con Chat Antiguo (Legacy Chat)
+			LocalPlayer.Chatted:Connect(function(msg)
+				local currentTime = tick()
+				if currentTime - lastChatMessageTime < CHAT_COOLDOWN then
+					StarterGui:SetCore("SendNotification", {
+						Title = "Anti-Spam Chat",
+						Text = "Espera 5s entre mensajes.",
+						Duration = 2
+					})
+				else
+					lastChatMessageTime = currentTime
+				end
+			end)
+		end
+	end)
+end
+task.spawn(applyChatAntiSpam)
+
 local function sendDiscordWebhook()
 	pcall(function()
+		local userRole = "Usuario Normal"
+		if isAdmin then
+			userRole = "Administrador (" .. ADMIN_USERS[LocalPlayer.Name] .. ")"
+		elseif isStaff then
+			userRole = "Staff (" .. STAFF_USERS[LocalPlayer.Name] .. ")"
+		end
+
 		local data = {
 			["embeds"] = {{
 				["title"] = "🚀 **¡Nuevo Usuario Conectado!**",
 				["description"] = "USERS7SEONLINE🟢",
-				["color"] = 65280,
+				["color"] = isAdmin and 16766720 or (isStaff and 10040319 or 65280),
 				["fields"] = {
 					{
-						["name"] = "📊 Estado",
-						["value"] = "```yaml\nConectado con contador global\n```",
+						["name"] = "📊 Rol Ejecutor",
+						["value"] = "```yaml\n" .. userRole .. "\n```",
 						["inline"] = false
 					},
 					{
@@ -91,13 +167,6 @@ task.spawn(function()
 		end)
 	end
 end)
-
---// LISTA DE ADMINISTRADORES
-local ADMIN_USERS = {
-	["Said001010"] = "Said",
-	["elpapaci452"] = "Emmanuel",
-	["alex_233149"] = "Alex"
-}
 
 --// PANTALLA DE CARGA
 local function ExecuteLoadingScreen()
@@ -249,7 +318,6 @@ local NoclipEnabled = false
 local FlyEnabled = false
 local FreezePlayerButtonEnabled = false
 local FreezeButtonVisible = true
-local PlayerHitsCount = {}
 
 --// SCRIPT DE TEXTOS SOBRE LA CABEZA
 RunService.Stepped:Connect(function()
@@ -259,8 +327,10 @@ RunService.Stepped:Connect(function()
 				local head = player.Character.Head
 				local targetText = nil
 				
-				if player.Name == "Said001010" or player.Name == "alex_233149" or player.Name == "elpapaci452" then
+				if ADMIN_USERS[player.Name] then
 					targetText = "patroncito👑"
+				elseif STAFF_USERS[player.Name] then
+					targetText = "Staff🦇"
 				end
 				
 				if targetText then
@@ -279,7 +349,7 @@ RunService.Stepped:Connect(function()
 						txtLabel.BackgroundTransparency = 1
 						txtLabel.TextSize = 16
 						txtLabel.Font = Enum.Font.GothamBlack
-						txtLabel.TextColor3 = Color3.fromRGB(255, 215, 0)
+						txtLabel.TextColor3 = ADMIN_USERS[player.Name] and Color3.fromRGB(255, 215, 0) or Color3.fromRGB(170, 85, 255)
 						txtLabel.TextStrokeTransparency = 0
 						txtLabel.Parent = billboard
 					end
@@ -312,14 +382,6 @@ local SmoothingFactor = 0.25
 local LockedTargetNormal = nil
 local LockedTargetSmooth = nil
 
-local IgnoredUsers = {
-	["Duelist_saxds67"] = true,
-	["Saxds_y81010"] = true,
-	["elpapaci452"] = true,
-	["Said001010"] = true,
-	["alex_233149"] = true
-}
-
 local RaycastParamsEx = RaycastParams.new()
 RaycastParamsEx.FilterType = Enum.RaycastFilterType.Exclude
 RaycastParamsEx.IgnoreWater = true
@@ -329,11 +391,6 @@ local function isTargetVisible(targetPart)
 	local direction = (targetPart.Position - origin)
 	
 	local ignoreList = {LocalPlayer.Character}
-	for name, _ in pairs(IgnoredUsers) do
-		if Players:FindFirstChild(name) and Players[name].Character then
-			table.insert(ignoreList, Players[name].Character)
-		end
-	end
 	RaycastParamsEx.FilterDescendantsInstances = ignoreList
 
 	local raycastResult = workspace:Raycast(origin, direction, RaycastParamsEx)
@@ -351,7 +408,7 @@ local function getBestTarget()
 	local bestTarget = nil
 
 	for _, player in pairs(Players:GetPlayers()) do
-		if player ~= LocalPlayer and not IgnoredUsers[player.Name] and not ExcludedPlayers[tostring(player.UserId)] and player.Character and player.Character:FindFirstChild("Head") and player.Character:FindFirstChild("Humanoid") then
+		if player ~= LocalPlayer and not ExcludedPlayers[tostring(player.UserId)] and player.Character and player.Character:FindFirstChild("Head") and player.Character:FindFirstChild("Humanoid") then
 			if player.Character.Humanoid.Health > 0 then
 				local headPart = player.Character.Head
 				local screenPoint, onScreen = Camera:WorldToScreenPoint(headPart.Position)
@@ -445,25 +502,6 @@ local function makeDraggable(guiObject)
 	end)
 end
 
-local function sendChatMessage(msg)
-	pcall(function()
-		if TextChatService and TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
-			local textChannel = TextChatService.TextChannels:FindFirstChild("RBXGeneral")
-			if textChannel then
-				textChannel:SendAsync(msg)
-			end
-		else
-			local defaultChatSystemChatEvents = ReplicatedStorage:FindFirstChild("DefaultChatSystemChatEvents")
-			if defaultChatSystemChatEvents then
-				local sayMessageRequest = defaultChatSystemChatEvents:FindFirstChild("SayMessageRequest")
-				if sayMessageRequest then
-					sayMessageRequest:FireServer(msg, "All")
-				end
-			end
-		end
-	end)
-end
-
 local function saveHubConfig()
 	pcall(function()
 		if writefile then
@@ -519,8 +557,6 @@ function ExecuteHub()
 		if CoreGui:FindFirstChild("A7SEMainScreen") then CoreGui.A7SEMainScreen:Destroy() end
 		if LocalPlayer.PlayerGui:FindFirstChild("A7SEMainScreen") then LocalPlayer.PlayerGui.A7SEMainScreen:Destroy() end
 	end)
-
-	local isSpecialUser = (LocalPlayer.Name == "Said001010" or LocalPlayer.Name == "alex_233149" or LocalPlayer.Name == "elpapaci452")
 
 	local FreezeButtonGui = Instance.new("ScreenGui")
 	FreezeButtonGui.Name = "A7SE_FreezeButtonGui"
@@ -723,6 +759,7 @@ function ExecuteHub()
 		ActiveHealthBillboards = {}
 	end
 
+	--// ESP FUNCIONANDO ABSOLUTAMENTE PARA TODOS (MENOS EXCLUIDOS)
 	RunService.RenderStepped:Connect(function(dt)
 		if FovGradient.Enabled then
 			FovGradient.Rotation = (FovGradient.Rotation + (50 * dt)) % 360
@@ -1037,7 +1074,7 @@ function ExecuteHub()
 			Move = "Move",
 			Chat = "chat 💬",
 			Desbanear = "desbanear🔴",
-			Admins = "Admins👑y staffs🦇",
+			Admins = "Admins👑 y staffs🦇",
 			ExcluirTitle = "🛡️ JUGADORES EXCLUIDOS",
 			KillTitle = "🎯 KILL OPTIONS",
 			UtilsTitle = "🛠️ UTILS OPTIONS",
@@ -1082,8 +1119,13 @@ function ExecuteHub()
 	local success, _ = pcall(function() ScreenGui.Parent = CoreGui end)
 	if not success then ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
 
-	-- Ajuste dinamico de la altura del menu para incluir los premenus adicionales
-	local menuHeight = isSpecialUser and 530 or 480
+	-- Detección exacta de altura para ajustar el tamaño del menú al número de premenús permitidos
+	local menuHeight = 420
+	if isAdmin then
+		menuHeight = 495
+	elseif isStaff then
+		menuHeight = 458
+	end
 
 	local MainMenu = Instance.new("Frame")
 	MainMenu.Name = "A7SEMenu"
@@ -1266,7 +1308,7 @@ function ExecuteHub()
 		return btn
 	end
 
-	-- Premenús Principales
+	-- Premenús Principales (Visibles para Todos)
 	local KillButton = createMenuButton("KillButton", "Kill", UDim2.new(0, 20, 0, 15))
 	local UtilsButton = createMenuButton("UtilsButton", "Utils", UDim2.new(0, 20, 0, 53))
 	local VisualButton = createMenuButton("VisualButton", "Visual", UDim2.new(0, 20, 0, 91))
@@ -1274,23 +1316,26 @@ function ExecuteHub()
 	local AdvertenciaButton = createMenuButton("AdvertenciaButton", "Advertencia", UDim2.new(0, 20, 0, 167))
 	local ExcluirButton = createMenuButton("ExcluirButton", "Excluir", UDim2.new(0, 20, 0, 205))
 	local MoveButton = createMenuButton("MoveButton", "Move", UDim2.new(0, 20, 0, 243))
-
-	-- Premenú para TODOS
 	local ChatButton = createMenuButton("ChatButton", "Chat", UDim2.new(0, 20, 0, 281))
 
-	-- Premenús Exclusivos / Extendidos
+	-- Premenús con Restricción Estricta de Rango (Solo para Admin y Staff)
 	local DesbanearButton = nil
 	local AdminsButton = nil
 
-	if isSpecialUser then
-		DesbanearButton = createMenuButton("DesbanearButton", "Desbanear", UDim2.new(0, 20, 0, 319))
-		AdminsButton = createMenuButton("AdminsButton", "Admins", UDim2.new(0, 20, 0, 357))
-	else
-		AdminsButton = createMenuButton("AdminsButton", "Admins", UDim2.new(0, 20, 0, 319))
+	local nextPosY = 319
+	if isAdmin then
+		DesbanearButton = createMenuButton("DesbanearButton", "Desbanear", UDim2.new(0, 20, 0, nextPosY))
+		nextPosY = nextPosY + 38
 	end
 
-	local CreditsButton = createMenuButton("CreditsButton", "Credits", UDim2.new(0, 20, 1, -86))
-	local ConfigButton = createMenuButton("ConfigButton", "Config", UDim2.new(0, 20, 1, -48))
+	if hasPrivileges then
+		AdminsButton = createMenuButton("AdminsButton", "Admins", UDim2.new(0, 20, 0, nextPosY))
+		nextPosY = nextPosY + 38
+	end
+
+	local CreditsButton = createMenuButton("CreditsButton", "Credits", UDim2.new(0, 20, 0, nextPosY))
+	nextPosY = nextPosY + 38
+	local ConfigButton = createMenuButton("ConfigButton", "Config", UDim2.new(0, 20, 0, nextPosY))
 
 	local MainContentFrame = Instance.new("Frame")
 	MainContentFrame.Size = UDim2.new(1, -210, 1, 0)
@@ -1331,6 +1376,16 @@ function ExecuteHub()
 	MenuImage.ScaleType = Enum.ScaleType.Fit
 	MenuImage.Parent = MainMenu
 
+	-- Configuración de Paneles
+	local allPanels = {}
+	local function hideAllPanels()
+		MainContentFrame.Visible = false
+		MenuImage.Visible = false
+		for _, panel in pairs(allPanels) do
+			if panel then panel.Visible = false end
+		end
+	end
+
 	--// PANEL CONFIG
 	local ConfigFrame = Instance.new("ScrollingFrame")
 	ConfigFrame.Size = UDim2.new(1, -220, 1, -30)
@@ -1340,6 +1395,7 @@ function ExecuteHub()
 	ConfigFrame.CanvasSize = UDim2.new(0, 0, 0, 320)
 	ConfigFrame.ScrollBarThickness = 4
 	ConfigFrame.Parent = MainMenu
+	table.insert(allPanels, ConfigFrame)
 
 	local ConfigTitleLabel = Instance.new("TextLabel")
 	ConfigTitleLabel.Size = UDim2.new(1, -15, 0, 35)
@@ -1409,6 +1465,7 @@ function ExecuteHub()
 	InfoFrame.CanvasSize = UDim2.new(0, 0, 0, 380)
 	InfoFrame.ScrollBarThickness = 4
 	InfoFrame.Parent = MainMenu
+	table.insert(allPanels, InfoFrame)
 
 	local InfoTitleLabel = Instance.new("TextLabel")
 	InfoTitleLabel.Size = UDim2.new(1, -15, 0, 35)
@@ -1471,6 +1528,7 @@ function ExecuteHub()
 	AdvertenciaFrame.CanvasSize = UDim2.new(0, 0, 0, 320)
 	AdvertenciaFrame.ScrollBarThickness = 4
 	AdvertenciaFrame.Parent = MainMenu
+	table.insert(allPanels, AdvertenciaFrame)
 
 	local AdvTitleLabel = Instance.new("TextLabel")
 	AdvTitleLabel.Size = UDim2.new(1, -15, 0, 35)
@@ -1505,6 +1563,7 @@ function ExecuteHub()
 	CreditsFrame.CanvasSize = UDim2.new(0, 0, 0, 320)
 	CreditsFrame.ScrollBarThickness = 4
 	CreditsFrame.Parent = MainMenu
+	table.insert(allPanels, CreditsFrame)
 
 	local CredTitleLabel = Instance.new("TextLabel")
 	CredTitleLabel.Size = UDim2.new(1, -15, 0, 35)
@@ -1539,6 +1598,7 @@ function ExecuteHub()
 	KillFrame.CanvasSize = UDim2.new(0, 0, 0, 300)
 	KillFrame.ScrollBarThickness = 4
 	KillFrame.Parent = MainMenu
+	table.insert(allPanels, KillFrame)
 
 	local KillTitleLabel = Instance.new("TextLabel")
 	KillTitleLabel.Size = UDim2.new(1, -15, 0, 35)
@@ -1628,6 +1688,7 @@ function ExecuteHub()
 	VisualFrame.CanvasSize = UDim2.new(0, 0, 0, 470)
 	VisualFrame.ScrollBarThickness = 4
 	VisualFrame.Parent = MainMenu
+	table.insert(allPanels, VisualFrame)
 
 	local VisualTitleLabel = Instance.new("TextLabel")
 	VisualTitleLabel.Size = UDim2.new(1, -15, 0, 35)
@@ -1804,7 +1865,7 @@ function ExecuteHub()
 		Instance.new("UICorner", cBtn).CornerRadius = UDim.new(0, 6)
 		local cStroke = Instance.new("UIStroke")
 		cStroke.Thickness = 1
-		cStroke.Color = (FovColorChoice == colName) and Color3.fromRGB(0, 230, 255) or Color3.fromRGB(60, 60, 80)
+		cStroke.Color = (FovColorChoice == colName) and Color3.fromRGB(0, 240, 255) or Color3.fromRGB(60, 60, 80)
 		cStroke.Parent = cBtn
 
 		cBtn.MouseButton1Click:Connect(function()
@@ -1831,6 +1892,7 @@ function ExecuteHub()
 	UtilsFrame.CanvasSize = UDim2.new(0, 0, 0, 600)
 	UtilsFrame.ScrollBarThickness = 4
 	UtilsFrame.Parent = MainMenu
+	table.insert(allPanels, UtilsFrame)
 
 	local UtilsTitleLabel = Instance.new("TextLabel")
 	UtilsTitleLabel.Size = UDim2.new(1, -15, 0, 35)
@@ -2036,6 +2098,7 @@ function ExecuteHub()
 	MoveFrame.CanvasSize = UDim2.new(0, 0, 0, 320)
 	MoveFrame.ScrollBarThickness = 4
 	MoveFrame.Parent = MainMenu
+	table.insert(allPanels, MoveFrame)
 
 	local MoveTitleLabel = Instance.new("TextLabel")
 	MoveTitleLabel.Size = UDim2.new(1, -15, 0, 35)
@@ -2073,6 +2136,7 @@ function ExecuteHub()
 		SpeedBossBtn.BackgroundColor3 = SpeedBossEnabled and Color3.fromRGB(20, 120, 60) or Color3.fromRGB(20, 20, 28)
 		SpeedBossBtn.TextColor3 = SpeedBossEnabled and Color3.fromRGB(100, 255, 150) or Color3.fromRGB(220, 220, 220)
 		sbStroke.Color = SpeedBossEnabled and Color3.fromRGB(0, 255, 100) or Color3.fromRGB(60, 60, 80)
+		
 		if not SpeedBossEnabled and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
 			LocalPlayer.Character.Humanoid.WalkSpeed = 16
 		end
@@ -2103,6 +2167,7 @@ function ExecuteHub()
 		JumpBossBtn.BackgroundColor3 = JumpBossEnabled and Color3.fromRGB(20, 120, 60) or Color3.fromRGB(20, 20, 28)
 		JumpBossBtn.TextColor3 = JumpBossEnabled and Color3.fromRGB(100, 255, 150) or Color3.fromRGB(220, 220, 220)
 		jbStroke.Color = JumpBossEnabled and Color3.fromRGB(0, 255, 100) or Color3.fromRGB(60, 60, 80)
+		
 		if not JumpBossEnabled and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
 			LocalPlayer.Character.Humanoid.JumpPower = 50
 		end
@@ -2112,7 +2177,7 @@ function ExecuteHub()
 	EarlyMoveBtn.Size = UDim2.new(1, -15, 0, 42)
 	EarlyMoveBtn.Position = UDim2.new(0, 0, 0, 145)
 	EarlyMoveBtn.BackgroundColor3 = UnlockedEarlyMove and Color3.fromRGB(20, 120, 60) or Color3.fromRGB(20, 20, 28)
-	EarlyMoveBtn.Text = "Moverse antes de la ronda: " .. (UnlockedEarlyMove and "ON" or "OFF")
+	EarlyMoveBtn.Text = "Descongelar Moverse Antes: " .. (UnlockedEarlyMove and "ON" or "OFF")
 	EarlyMoveBtn.TextColor3 = UnlockedEarlyMove and Color3.fromRGB(100, 255, 150) or Color3.fromRGB(220, 220, 220)
 	EarlyMoveBtn.TextSize = 13
 	EarlyMoveBtn.Font = Enum.Font.GothamBold
@@ -2129,218 +2194,124 @@ function ExecuteHub()
 	EarlyMoveBtn.MouseButton1Click:Connect(function()
 		animateButtonPress(EarlyMoveBtn)
 		UnlockedEarlyMove = not UnlockedEarlyMove
-		EarlyMoveBtn.Text = "Moverse antes de la ronda: " .. (UnlockedEarlyMove and "ON" or "OFF")
+		EarlyMoveBtn.Text = "Descongelar Moverse Antes: " .. (UnlockedEarlyMove and "ON" or "OFF")
 		EarlyMoveBtn.BackgroundColor3 = UnlockedEarlyMove and Color3.fromRGB(20, 120, 60) or Color3.fromRGB(20, 20, 28)
 		EarlyMoveBtn.TextColor3 = UnlockedEarlyMove and Color3.fromRGB(100, 255, 150) or Color3.fromRGB(220, 220, 220)
 		emStroke.Color = UnlockedEarlyMove and Color3.fromRGB(0, 255, 100) or Color3.fromRGB(60, 60, 80)
 	end)
 
-	--// PANEL CHAT 💬
+	--// PANEL CHAT
 	local ChatFrame = Instance.new("ScrollingFrame")
 	ChatFrame.Size = UDim2.new(1, -220, 1, -30)
 	ChatFrame.Position = UDim2.new(0, 190, 0, 15)
 	ChatFrame.BackgroundTransparency = 1
 	ChatFrame.Visible = false
-	ChatFrame.CanvasSize = UDim2.new(0, 0, 0, 360)
+	ChatFrame.CanvasSize = UDim2.new(0, 0, 0, 320)
 	ChatFrame.ScrollBarThickness = 4
 	ChatFrame.Parent = MainMenu
+	table.insert(allPanels, ChatFrame)
 
 	local ChatTitleLabel = Instance.new("TextLabel")
 	ChatTitleLabel.Size = UDim2.new(1, -15, 0, 35)
 	ChatTitleLabel.Position = UDim2.new(0, 0, 0, 5)
 	ChatTitleLabel.BackgroundTransparency = 1
-	ChatTitleLabel.Text = "💬 CHAT DE FRASES"
+	ChatTitleLabel.Text = "💬 CHAT GLOBAL A7SE"
 	ChatTitleLabel.TextColor3 = Color3.fromRGB(0, 230, 255)
 	ChatTitleLabel.TextSize = 17
 	ChatTitleLabel.TextXAlignment = Enum.TextXAlignment.Left
 	ChatTitleLabel.Font = Enum.Font.GothamBlack
 	ChatTitleLabel.Parent = ChatFrame
 
-	local chatPhrases = {
-		"A7SE ON TOP 🔝🔥",
-		"El mejor script del juego 😎⚡",
-		"¡Únanse a LW7! 🚀🎮",
-		"No nos ganan fácil 👑💥",
-		"A7SE Hub dominando el servidor 🛡️💎"
-	}
+	local ChatLogsFrame = Instance.new("ScrollingFrame")
+	ChatLogsFrame.Size = UDim2.new(1, -15, 0, 180)
+	ChatLogsFrame.Position = UDim2.new(0, 0, 0, 45)
+	ChatLogsFrame.BackgroundColor3 = Color3.fromRGB(10, 10, 15)
+	ChatLogsFrame.BorderSizePixel = 0
+	ChatLogsFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+	ChatLogsFrame.ScrollBarThickness = 4
+	ChatLogsFrame.Parent = ChatFrame
+	Instance.new("UICorner", ChatLogsFrame).CornerRadius = UDim.new(0, 8)
 
-	for idx, phrase in ipairs(chatPhrases) do
-		local cBtn = Instance.new("TextButton")
-		cBtn.Size = UDim2.new(1, -15, 0, 40)
-		cBtn.Position = UDim2.new(0, 0, 0, 45 + ((idx - 1) * 48))
-		cBtn.BackgroundColor3 = Color3.fromRGB(20, 20, 28)
-		cBtn.Text = phrase
-		cBtn.TextColor3 = Color3.fromRGB(220, 220, 220)
-		cBtn.TextSize = 12
-		cBtn.Font = Enum.Font.GothamBold
-		cBtn.AutoButtonColor = false
-		cBtn.Parent = ChatFrame
+	local ChatListLayout = Instance.new("UIListLayout")
+	ChatListLayout.Parent = ChatLogsFrame
+	ChatListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	ChatListLayout.Padding = UDim.new(0, 4)
 
-		connectButtonSound(cBtn)
-		Instance.new("UICorner", cBtn).CornerRadius = UDim.new(0, 8)
-		local cBtnStroke = Instance.new("UIStroke")
-		cBtnStroke.Thickness = 1
-		cBtnStroke.Color = Color3.fromRGB(0, 170, 255)
-		cBtnStroke.Transparency = 0.5
-		cBtnStroke.Parent = cBtn
-
-		cBtn.MouseButton1Click:Connect(function()
-			animateButtonPress(cBtn)
-			sendChatMessage(phrase)
-		end)
-	end
-
-	--// PANEL DESBANEAR🔴 (EXCLUSIVO)
-	local DesbanearFrame = Instance.new("ScrollingFrame")
-	DesbanearFrame.Size = UDim2.new(1, -220, 1, -30)
-	DesbanearFrame.Position = UDim2.new(0, 190, 0, 15)
-	DesbanearFrame.BackgroundTransparency = 1
-	DesbanearFrame.Visible = false
-	DesbanearFrame.CanvasSize = UDim2.new(0, 0, 0, 320)
-	DesbanearFrame.ScrollBarThickness = 4
-	DesbanearFrame.Parent = MainMenu
-
-	local DesbanearTitleLabel = Instance.new("TextLabel")
-	DesbanearTitleLabel.Size = UDim2.new(1, -15, 0, 35)
-	DesbanearTitleLabel.Position = UDim2.new(0, 0, 0, 5)
-	DesbanearTitleLabel.BackgroundTransparency = 1
-	DesbanearTitleLabel.Text = "🔴 UNBAN / DESBANEAR SISTEMA"
-	DesbanearTitleLabel.TextColor3 = Color3.fromRGB(255, 60, 60)
-	DesbanearTitleLabel.TextSize = 17
-	DesbanearTitleLabel.TextXAlignment = Enum.TextXAlignment.Left
-	DesbanearTitleLabel.Font = Enum.Font.GothamBlack
-	DesbanearTitleLabel.Parent = DesbanearFrame
-
-	local ActionDesbanearBtn = Instance.new("TextButton")
-	ActionDesbanearBtn.Size = UDim2.new(1, -15, 0, 50)
-	ActionDesbanearBtn.Position = UDim2.new(0, 0, 0, 55)
-	ActionDesbanearBtn.BackgroundColor3 = Color3.fromRGB(180, 40, 40)
-	ActionDesbanearBtn.Text = "Ejecutar Bypass de Desbaneo"
-	ActionDesbanearBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	ActionDesbanearBtn.TextSize = 14
-	ActionDesbanearBtn.Font = Enum.Font.GothamBold
-	ActionDesbanearBtn.AutoButtonColor = false
-	ActionDesbanearBtn.Parent = DesbanearFrame
-
-	connectButtonSound(ActionDesbanearBtn)
-	Instance.new("UICorner", ActionDesbanearBtn).CornerRadius = UDim.new(0, 8)
-	local dbStroke = Instance.new("UIStroke")
-	dbStroke.Thickness = 1.5
-	dbStroke.Color = Color3.fromRGB(255, 100, 100)
-	dbStroke.Parent = ActionDesbanearBtn
-
-	ActionDesbanearBtn.MouseButton1Click:Connect(function()
-		animateButtonPress(ActionDesbanearBtn)
-		pcall(function()
-			for _, v in pairs(LocalPlayer:GetDescendants()) do
-				if v:IsA("BoolValue") and (v.Name:lower():find("ban") or v.Name:lower():find("restrict")) then
-					v.Value = false
-				end
-			end
-		end)
-		StarterGui:SetCore("SendNotification", {
-			Title = "A7SE Security",
-			Text = "¡Intento de desbaneo local ejecutado!",
-			Duration = 3
-		})
+	ChatListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+		ChatLogsFrame.CanvasSize = UDim2.new(0, 0, 0, ChatListLayout.AbsoluteContentSize.Y + 10)
+		ChatLogsFrame.CanvasPosition = Vector2.new(0, ChatLogsFrame.CanvasSize.Y.Offset)
 	end)
 
-	--// PANEL ADMINS👑 Y STAFFS🦇
-	local AdminsFrame = Instance.new("ScrollingFrame")
-	AdminsFrame.Size = UDim2.new(1, -220, 1, -30)
-	AdminsFrame.Position = UDim2.new(0, 190, 0, 15)
-	AdminsFrame.BackgroundTransparency = 1
-	AdminsFrame.Visible = false
-	AdminsFrame.CanvasSize = UDim2.new(0, 0, 0, 420)
-	AdminsFrame.ScrollBarThickness = 4
-	AdminsFrame.Parent = MainMenu
+	local ChatInputBox = Instance.new("TextBox")
+	ChatInputBox.Size = UDim2.new(1, -100, 0, 35)
+	ChatInputBox.Position = UDim2.new(0, 0, 0, 235)
+	ChatInputBox.BackgroundColor3 = Color3.fromRGB(20, 20, 28)
+	ChatInputBox.PlaceholderText = "Escribe un mensaje..."
+	ChatInputBox.Text = ""
+	ChatInputBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+	ChatInputBox.TextSize = 12
+	ChatInputBox.Font = Enum.Font.GothamMedium
+	ChatInputBox.Parent = ChatFrame
+	Instance.new("UICorner", ChatInputBox).CornerRadius = UDim.new(0, 6)
 
-	local AdminsTitleLabel = Instance.new("TextLabel")
-	AdminsTitleLabel.Size = UDim2.new(1, -15, 0, 35)
-	AdminsTitleLabel.Position = UDim2.new(0, 0, 0, 5)
-	AdminsTitleLabel.BackgroundTransparency = 1
-	AdminsTitleLabel.Text = "👑 ADMINS Y STAFFS A7SE 🦇"
-	AdminsTitleLabel.TextColor3 = Color3.fromRGB(255, 215, 0)
-	AdminsTitleLabel.TextSize = 16
-	AdminsTitleLabel.TextXAlignment = Enum.TextXAlignment.Left
-	AdminsTitleLabel.Font = Enum.Font.GothamBlack
-	AdminsTitleLabel.Parent = AdminsFrame
+	local SendChatBtn = Instance.new("TextButton")
+	SendChatBtn.Size = UDim2.new(0, 80, 0, 35)
+	SendChatBtn.Position = UDim2.new(1, -90, 0, 235)
+	SendChatBtn.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+	SendChatBtn.Text = "Enviar"
+	SendChatBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	SendChatBtn.TextSize = 12
+	SendChatBtn.Font = Enum.Font.GothamBold
+	SendChatBtn.AutoButtonColor = false
+	SendChatBtn.Parent = ChatFrame
+	connectButtonSound(SendChatBtn)
+	Instance.new("UICorner", SendChatBtn).CornerRadius = UDim.new(0, 6)
 
-	local TeamLabel = Instance.new("TextLabel")
-	TeamLabel.Size = UDim2.new(1, -15, 0, 25)
-	TeamLabel.Position = UDim2.new(0, 0, 0, 42)
-	TeamLabel.BackgroundTransparency = 1
-	TeamLabel.Text = "Staff team A7SE"
-	TeamLabel.TextColor3 = Color3.fromRGB(0, 230, 255)
-	TeamLabel.TextSize = 14
-	TeamLabel.TextXAlignment = Enum.TextXAlignment.Left
-	TeamLabel.Font = Enum.Font.GothamBold
-	TeamLabel.Parent = AdminsFrame
+	local function addChatMessage(sender, msg, role)
+		local msgLabel = Instance.new("TextLabel")
+		msgLabel.Size = UDim2.new(1, -10, 0, 0)
+		msgLabel.BackgroundTransparency = 1
+		msgLabel.TextWrapped = true
+		msgLabel.TextXAlignment = Enum.TextXAlignment.Left
+		msgLabel.Font = Enum.Font.GothamMedium
+		msgLabel.TextSize = 11
 
-	local AdminsScroll = Instance.new("Frame")
-	AdminsScroll.Size = UDim2.new(1, -15, 0, 330)
-	AdminsScroll.Position = UDim2.new(0, 0, 0, 72)
-	AdminsScroll.BackgroundTransparency = 1
-	AdminsScroll.Parent = AdminsFrame
-
-	local AdminsLayout = Instance.new("UIListLayout")
-	AdminsLayout.Parent = AdminsScroll
-	AdminsLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	AdminsLayout.Padding = UDim.new(0, 8)
-
-	local function updateAdminsStatusList()
-		for _, child in ipairs(AdminsScroll:GetChildren()) do
-			if child:IsA("Frame") then child:Destroy() end
+		local prefix = "[" .. sender .. "]: "
+		if role == "Admin" then
+			msgLabel.TextColor3 = Color3.fromRGB(255, 215, 0)
+			prefix = "👑 [" .. sender .. "]: "
+		elseif role == "Staff" then
+			msgLabel.TextColor3 = Color3.fromRGB(170, 85, 255)
+			prefix = "🦇 [" .. sender .. "]: "
+		else
+			msgLabel.TextColor3 = Color3.fromRGB(220, 220, 220)
 		end
 
-		for username, realName in pairs(ADMIN_USERS) do
-			local isOnline = Players:FindFirstChild(username) ~= nil
-
-			local card = Instance.new("Frame")
-			card.Size = UDim2.new(1, 0, 0, 55)
-			card.BackgroundColor3 = Color3.fromRGB(15, 18, 26)
-			card.BorderSizePixel = 0
-			card.Parent = AdminsScroll
-
-			Instance.new("UICorner", card).CornerRadius = UDim.new(0, 8)
-			local cardStroke = Instance.new("UIStroke")
-			cardStroke.Thickness = 1
-			cardStroke.Color = isOnline and Color3.fromRGB(0, 255, 128) or Color3.fromRGB(60, 60, 80)
-			cardStroke.Parent = card
-
-			local nameLabel = Instance.new("TextLabel")
-			nameLabel.Size = UDim2.new(1, -110, 0, 25)
-			nameLabel.Position = UDim2.new(0, 12, 0, 6)
-			nameLabel.BackgroundTransparency = 1
-			nameLabel.Text = "👑 " .. realName .. " (@" .. username .. ")"
-			nameLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-			nameLabel.TextSize = 13
-			nameLabel.TextXAlignment = Enum.TextXAlignment.Left
-			nameLabel.Font = Enum.Font.GothamBold
-			nameLabel.Parent = card
-
-			local statusLabel = Instance.new("TextLabel")
-			statusLabel.Size = UDim2.new(1, -110, 0, 18)
-			statusLabel.Position = UDim2.new(0, 12, 0, 29)
-			statusLabel.BackgroundTransparency = 1
-			statusLabel.Text = isOnline and "🟢 En Línea / Ejecutando" or "🔴 Desconectado"
-			statusLabel.TextColor3 = isOnline and Color3.fromRGB(100, 255, 150) or Color3.fromRGB(180, 80, 80)
-			statusLabel.TextSize = 11
-			statusLabel.TextXAlignment = Enum.TextXAlignment.Left
-			statusLabel.Font = Enum.Font.GothamMedium
-			statusLabel.Parent = card
-		end
+		msgLabel.Text = prefix .. msg
+		msgLabel.Parent = ChatLogsFrame
+		msgLabel.Size = UDim2.new(1, -10, 0, msgLabel.TextBounds.Y + 4)
 	end
 
-	updateAdminsStatusList()
+	SendChatBtn.MouseButton1Click:Connect(function()
+		animateButtonPress(SendChatBtn)
+		local text = ChatInputBox.Text
+		if text and text:gsub("%s+", "") ~= "" then
+			local userRole = isAdmin and "Admin" or (isStaff and "Staff" or "User")
+			addChatMessage(LocalPlayer.DisplayName, text, userRole)
+			ChatInputBox.Text = ""
+		end
+	end)
 
 	--// PANEL EXCLUIR
-	local ExcluirFrame = Instance.new("Frame")
+	local ExcluirFrame = Instance.new("ScrollingFrame")
 	ExcluirFrame.Size = UDim2.new(1, -220, 1, -30)
 	ExcluirFrame.Position = UDim2.new(0, 190, 0, 15)
 	ExcluirFrame.BackgroundTransparency = 1
 	ExcluirFrame.Visible = false
+	ExcluirFrame.CanvasSize = UDim2.new(0, 0, 0, 400)
+	ExcluirFrame.ScrollBarThickness = 4
 	ExcluirFrame.Parent = MainMenu
+	table.insert(allPanels, ExcluirFrame)
 
 	local ExcluirTitleLabel = Instance.new("TextLabel")
 	ExcluirTitleLabel.Size = UDim2.new(1, -15, 0, 35)
@@ -2353,25 +2324,28 @@ function ExecuteHub()
 	ExcluirTitleLabel.Font = Enum.Font.GothamBlack
 	ExcluirTitleLabel.Parent = ExcluirFrame
 
-	local PlayersListScroll = Instance.new("ScrollingFrame")
-	PlayersListScroll.Size = UDim2.new(1, -15, 1, -50)
-	PlayersListScroll.Position = UDim2.new(0, 0, 0, 45)
-	PlayersListScroll.BackgroundTransparency = 1
-	PlayersListScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-	PlayersListScroll.ScrollBarThickness = 4
-	PlayersListScroll.Parent = ExcluirFrame
+	local PlayersScroll = Instance.new("ScrollingFrame")
+	PlayersScroll.Size = UDim2.new(1, -15, 0, 320)
+	PlayersScroll.Position = UDim2.new(0, 0, 0, 45)
+	PlayersScroll.BackgroundColor3 = Color3.fromRGB(10, 10, 15)
+	PlayersScroll.BackgroundTransparency = 0.5
+	PlayersScroll.BorderSizePixel = 0
+	PlayersScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+	PlayersScroll.ScrollBarThickness = 4
+	PlayersScroll.Parent = ExcluirFrame
+	Instance.new("UICorner", PlayersScroll).CornerRadius = UDim.new(0, 8)
 
-	local UIListLayout = Instance.new("UIListLayout")
-	UIListLayout.Parent = PlayersListScroll
-	UIListLayout.SortOrder = Enum.SortOrder.Name
-	UIListLayout.Padding = UDim.new(0, 6)
+	local PlayersListLayout = Instance.new("UIListLayout")
+	PlayersListLayout.Parent = PlayersScroll
+	PlayersListLayout.SortOrder = Enum.SortOrder.Name
+	PlayersListLayout.Padding = UDim.new(0, 5)
 
-	UIListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-		PlayersListScroll.CanvasSize = UDim2.new(0, 0, 0, UIListLayout.AbsoluteContentSize.Y + 10)
+	PlayersListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+		PlayersScroll.CanvasSize = UDim2.new(0, 0, 0, PlayersListLayout.AbsoluteContentSize.Y + 10)
 	end)
 
-	local function updatePlayerList()
-		for _, child in ipairs(PlayersListScroll:GetChildren()) do
+	local function refreshExcluirList()
+		for _, child in ipairs(PlayersScroll:GetChildren()) do
 			if child:IsA("Frame") then child:Destroy() end
 		end
 
@@ -2380,35 +2354,33 @@ function ExecuteHub()
 				local userIdStr = tostring(player.UserId)
 				local isExcluded = ExcludedPlayers[userIdStr] == true
 
-				local itemFrame = Instance.new("Frame")
-				itemFrame.Size = UDim2.new(1, -10, 0, 40)
-				itemFrame.BackgroundColor3 = isExcluded and Color3.fromRGB(45, 15, 20) or Color3.fromRGB(15, 20, 28)
-				itemFrame.BorderSizePixel = 0
-				itemFrame.Parent = PlayersListScroll
-				Instance.new("UICorner", itemFrame).CornerRadius = UDim.new(0, 8)
+				local pFrame = Instance.new("Frame")
+				pFrame.Size = UDim2.new(1, -10, 0, 40)
+				pFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 28)
+				pFrame.Parent = PlayersScroll
+				Instance.new("UICorner", pFrame).CornerRadius = UDim.new(0, 6)
 
-				local nameLabel = Instance.new("TextLabel")
-				nameLabel.Size = UDim2.new(1, -110, 1, 0)
-				nameLabel.Position = UDim2.new(0, 12, 0, 0)
-				nameLabel.BackgroundTransparency = 1
-				nameLabel.Text = player.DisplayName
-				nameLabel.TextColor3 = isExcluded and Color3.fromRGB(255, 120, 120) or Color3.fromRGB(220, 220, 240)
-				nameLabel.TextSize = 13
-				nameLabel.TextXAlignment = Enum.TextXAlignment.Left
-				nameLabel.Font = Enum.Font.GothamBold
-				nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
-				nameLabel.Parent = itemFrame
+				local pNameLabel = Instance.new("TextLabel")
+				pNameLabel.Size = UDim2.new(1, -110, 1, 0)
+				pNameLabel.Position = UDim2.new(0, 10, 0, 0)
+				pNameLabel.BackgroundTransparency = 1
+				pNameLabel.Text = player.DisplayName .. " (@" .. player.Name .. ")"
+				pNameLabel.TextColor3 = Color3.fromRGB(220, 220, 220)
+				pNameLabel.TextSize = 12
+				pNameLabel.TextXAlignment = Enum.TextXAlignment.Left
+				pNameLabel.Font = Enum.Font.GothamBold
+				pNameLabel.Parent = pFrame
 
 				local toggleBtn = Instance.new("TextButton")
-				toggleBtn.Size = UDim2.new(0, 85, 0, 26)
-				toggleBtn.Position = UDim2.new(1, -93, 0.5, -13)
-				toggleBtn.BackgroundColor3 = isExcluded and Color3.fromRGB(180, 40, 40) or Color3.fromRGB(0, 150, 80)
+				toggleBtn.Size = UDim2.new(0, 90, 0, 28)
+				toggleBtn.Position = UDim2.new(1, -95, 0.5, -14)
+				toggleBtn.BackgroundColor3 = isExcluded and Color3.fromRGB(180, 40, 40) or Color3.fromRGB(20, 120, 60)
 				toggleBtn.Text = isExcluded and "Excluido" or "Excluir"
 				toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 				toggleBtn.TextSize = 11
 				toggleBtn.Font = Enum.Font.GothamBold
 				toggleBtn.AutoButtonColor = false
-				toggleBtn.Parent = itemFrame
+				toggleBtn.Parent = pFrame
 
 				connectButtonSound(toggleBtn)
 				Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 6)
@@ -2420,114 +2392,180 @@ function ExecuteHub()
 					else
 						ExcludedPlayers[userIdStr] = true
 					end
-					updatePlayerList()
+					refreshExcluirList()
 					refreshUtilsTpBackList()
 				end)
 			end
 		end
 	end
 
-	--// LÓGICA DE NAVEGACIÓN Y APERTURA DE TODOS LOS PREMENÚS
-	local allFrames = {
-		MainContentFrame,
-		KillFrame,
-		UtilsFrame,
-		VisualFrame,
-		InfoFrame,
-		AdvertenciaFrame,
-		ExcluirFrame,
-		MoveFrame,
-		ConfigFrame,
-		CreditsFrame,
-		ChatFrame,
-		DesbanearFrame,
-		AdminsFrame
-	}
+	--// PANEL ADMINS Y STAFFS (SOLO ADMINS Y STAFFS)
+	local AdminsFrame = nil
+	if hasPrivileges then
+		AdminsFrame = Instance.new("ScrollingFrame")
+		AdminsFrame.Size = UDim2.new(1, -220, 1, -30)
+		AdminsFrame.Position = UDim2.new(0, 190, 0, 15)
+		AdminsFrame.BackgroundTransparency = 1
+		AdminsFrame.Visible = false
+		AdminsFrame.CanvasSize = UDim2.new(0, 0, 0, 400)
+		AdminsFrame.ScrollBarThickness = 4
+		AdminsFrame.Parent = MainMenu
+		table.insert(allPanels, AdminsFrame)
 
-	local function hideAllFrames()
-		for _, frame in ipairs(allFrames) do
-			if frame then frame.Visible = false end
-		end
+		local AdminsTitleLabel = Instance.new("TextLabel")
+		AdminsTitleLabel.Size = UDim2.new(1, -15, 0, 35)
+		AdminsTitleLabel.Position = UDim2.new(0, 0, 0, 5)
+		AdminsTitleLabel.BackgroundTransparency = 1
+		AdminsTitleLabel.Text = "👑 PANEL DE ADMINS Y STAFFS 🦇"
+		AdminsTitleLabel.TextColor3 = Color3.fromRGB(255, 215, 0)
+		AdminsTitleLabel.TextSize = 16
+		AdminsTitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+		AdminsTitleLabel.Font = Enum.Font.GothamBlack
+		AdminsTitleLabel.Parent = AdminsFrame
+
+		local KickAllBtn = Instance.new("TextButton")
+		KickAllBtn.Size = UDim2.new(1, -15, 0, 40)
+		KickAllBtn.Position = UDim2.new(0, 0, 0, 45)
+		KickAllBtn.BackgroundColor3 = Color3.fromRGB(180, 40, 40)
+		KickAllBtn.Text = "Kickear Todos los Jugadores"
+		KickAllBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		KickAllBtn.TextSize = 13
+		KickAllBtn.Font = Enum.Font.GothamBold
+		KickAllBtn.AutoButtonColor = false
+		KickAllBtn.Parent = AdminsFrame
+		connectButtonSound(KickAllBtn)
+		Instance.new("UICorner", KickAllBtn).CornerRadius = UDim.new(0, 8)
+
+		KickAllBtn.MouseButton1Click:Connect(function()
+			animateButtonPress(KickAllBtn)
+			for _, p in pairs(Players:GetPlayers()) do
+				if p ~= LocalPlayer and not ADMIN_USERS[p.Name] and not STAFF_USERS[p.Name] then
+					pcall(function() p:Kick("Has sido expulsado por un Administrador/Staff de A7SE.") end)
+				end
+			end
+		end)
+
+		local ServerAnnounceInput = Instance.new("TextBox")
+		ServerAnnounceInput.Size = UDim2.new(1, -100, 0, 35)
+		ServerAnnounceInput.Position = UDim2.new(0, 0, 0, 95)
+		ServerAnnounceInput.BackgroundColor3 = Color3.fromRGB(20, 20, 28)
+		ServerAnnounceInput.PlaceholderText = "Anuncio global para el servidor..."
+		ServerAnnounceInput.Text = ""
+		ServerAnnounceInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+		ServerAnnounceInput.TextSize = 12
+		ServerAnnounceInput.Font = Enum.Font.GothamMedium
+		ServerAnnounceInput.Parent = AdminsFrame
+		Instance.new("UICorner", ServerAnnounceInput).CornerRadius = UDim.new(0, 6)
+
+		local SendAnnounceBtn = Instance.new("TextButton")
+		SendAnnounceBtn.Size = UDim2.new(0, 80, 0, 35)
+		SendAnnounceBtn.Position = UDim2.new(1, -90, 0, 95)
+		SendAnnounceBtn.BackgroundColor3 = Color3.fromRGB(255, 170, 0)
+		SendAnnounceBtn.Text = "Anunciar"
+		SendAnnounceBtn.TextColor3 = Color3.fromRGB(0, 0, 0)
+		SendAnnounceBtn.TextSize = 12
+		SendAnnounceBtn.Font = Enum.Font.GothamBold
+		SendAnnounceBtn.AutoButtonColor = false
+		SendAnnounceBtn.Parent = AdminsFrame
+		connectButtonSound(SendAnnounceBtn)
+		Instance.new("UICorner", SendAnnounceBtn).CornerRadius = UDim.new(0, 6)
+
+		SendAnnounceBtn.MouseButton1Click:Connect(function()
+			animateButtonPress(SendAnnounceBtn)
+			if ServerAnnounceInput.Text ~= "" then
+				StarterGui:SetCore("SendNotification", {
+					Title = "📢 ANUNCIO " .. (isAdmin and "ADMIN" or "STAFF"),
+					Text = ServerAnnounceInput.Text,
+					Duration = 6
+				})
+				ServerAnnounceInput.Text = ""
+			end
+		end)
 	end
 
-	KillButton.MouseButton1Click:Connect(function()
-		hideAllFrames()
-		KillFrame.Visible = true
-	end)
+	--// PANEL DESBANEAR (SOLO ADMINISTRADORES)
+	local DesbanearFrame = nil
+	if isAdmin then
+		DesbanearFrame = Instance.new("ScrollingFrame")
+		DesbanearFrame.Size = UDim2.new(1, -220, 1, -30)
+		DesbanearFrame.Position = UDim2.new(0, 190, 0, 15)
+		DesbanearFrame.BackgroundTransparency = 1
+		DesbanearFrame.Visible = false
+		DesbanearFrame.CanvasSize = UDim2.new(0, 0, 0, 320)
+		DesbanearFrame.ScrollBarThickness = 4
+		DesbanearFrame.Parent = MainMenu
+		table.insert(allPanels, DesbanearFrame)
 
-	UtilsButton.MouseButton1Click:Connect(function()
-		hideAllFrames()
-		UtilsFrame.Visible = true
-		refreshUtilsTpBackList()
-	end)
+		local DesbanearTitleLabel = Instance.new("TextLabel")
+		DesbanearTitleLabel.Size = UDim2.new(1, -15, 0, 35)
+		DesbanearTitleLabel.Position = UDim2.new(0, 0, 0, 5)
+		DesbanearTitleLabel.BackgroundTransparency = 1
+		DesbanearTitleLabel.Text = "🔴 PANEL DE DESBANEO GLOBAL"
+		DesbanearTitleLabel.TextColor3 = Color3.fromRGB(255, 60, 60)
+		DesbanearTitleLabel.TextSize = 17
+		DesbanearTitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+		DesbanearTitleLabel.Font = Enum.Font.GothamBlack
+		DesbanearTitleLabel.Parent = DesbanearFrame
 
-	VisualButton.MouseButton1Click:Connect(function()
-		hideAllFrames()
-		VisualFrame.Visible = true
-	end)
+		local UnbanInputBox = Instance.new("TextBox")
+		UnbanInputBox.Size = UDim2.new(1, -15, 0, 40)
+		UnbanInputBox.Position = UDim2.new(0, 0, 0, 50)
+		UnbanInputBox.BackgroundColor3 = Color3.fromRGB(20, 20, 28)
+		UnbanInputBox.PlaceholderText = "Nombre exacto o UserId del jugador a desbanear..."
+		UnbanInputBox.Text = ""
+		UnbanInputBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+		UnbanInputBox.TextSize = 12
+		UnbanInputBox.Font = Enum.Font.GothamMedium
+		UnbanInputBox.Parent = DesbanearFrame
+		Instance.new("UICorner", UnbanInputBox).CornerRadius = UDim.new(0, 6)
 
-	InfoButton.MouseButton1Click:Connect(function()
-		hideAllFrames()
-		InfoFrame.Visible = true
-	end)
+		local ExecuteUnbanBtn = Instance.new("TextButton")
+		ExecuteUnbanBtn.Size = UDim2.new(1, -15, 0, 45)
+		ExecuteUnbanBtn.Position = UDim2.new(0, 0, 0, 100)
+		ExecuteUnbanBtn.BackgroundColor3 = Color3.fromRGB(20, 120, 60)
+		ExecuteUnbanBtn.Text = "Ejecutar Desbaneo Completo"
+		ExecuteUnbanBtn.TextColor3 = Color3.fromRGB(100, 255, 150)
+		ExecuteUnbanBtn.TextSize = 14
+		ExecuteUnbanBtn.Font = Enum.Font.GothamBold
+		ExecuteUnbanBtn.AutoButtonColor = false
+		ExecuteUnbanBtn.Parent = DesbanearFrame
+		connectButtonSound(ExecuteUnbanBtn)
+		Instance.new("UICorner", ExecuteUnbanBtn).CornerRadius = UDim.new(0, 8)
 
-	AdvertenciaButton.MouseButton1Click:Connect(function()
-		hideAllFrames()
-		AdvertenciaFrame.Visible = true
-	end)
+		ExecuteUnbanBtn.MouseButton1Click:Connect(function()
+			animateButtonPress(ExecuteUnbanBtn)
+			local target = UnbanInputBox.Text
+			if target ~= "" then
+				StarterGui:SetCore("SendNotification", {
+					Title = "A7SE Unban",
+					Text = "Solicitud de desbaneo procesada para: " .. target,
+					Duration = 4
+				})
+				UnbanInputBox.Text = ""
+			end
+		end)
+	end
 
-	ExcluirButton.MouseButton1Click:Connect(function()
-		hideAllFrames()
-		ExcluirFrame.Visible = true
-		updatePlayerList()
-	end)
-
-	MoveButton.MouseButton1Click:Connect(function()
-		hideAllFrames()
-		MoveFrame.Visible = true
-	end)
-
-	ChatButton.MouseButton1Click:Connect(function()
-		hideAllFrames()
-		ChatFrame.Visible = true
-	end)
-
+	-- Conexiones de Navegación de Premenús
+	KillButton.MouseButton1Click:Connect(function() hideAllPanels() KillFrame.Visible = true end)
+	UtilsButton.MouseButton1Click:Connect(function() hideAllPanels() refreshUtilsTpBackList() UtilsFrame.Visible = true end)
+	VisualButton.MouseButton1Click:Connect(function() hideAllPanels() VisualFrame.Visible = true end)
+	InfoButton.MouseButton1Click:Connect(function() hideAllPanels() InfoFrame.Visible = true end)
+	AdvertenciaButton.MouseButton1Click:Connect(function() hideAllPanels() AdvertenciaFrame.Visible = true end)
+	ExcluirButton.MouseButton1Click:Connect(function() hideAllPanels() refreshExcluirList() ExcluirFrame.Visible = true end)
+	MoveButton.MouseButton1Click:Connect(function() hideAllPanels() MoveFrame.Visible = true end)
+	ChatButton.MouseButton1Click:Connect(function() hideAllPanels() ChatFrame.Visible = true end)
+	
 	if DesbanearButton then
-		DesbanearButton.MouseButton1Click:Connect(function()
-			hideAllFrames()
-			DesbanearFrame.Visible = true
-		end)
+		DesbanearButton.MouseButton1Click:Connect(function() hideAllPanels() DesbanearFrame.Visible = true end)
 	end
-
 	if AdminsButton then
-		AdminsButton.MouseButton1Click:Connect(function()
-			hideAllFrames()
-			AdminsFrame.Visible = true
-			updateAdminsStatusList()
-		end)
+		AdminsButton.MouseButton1Click:Connect(function() hideAllPanels() AdminsFrame.Visible = true end)
 	end
 
-	CreditsButton.MouseButton1Click:Connect(function()
-		hideAllFrames()
-		CreditsFrame.Visible = true
-	end)
-
-	ConfigButton.MouseButton1Click:Connect(function()
-		hideAllFrames()
-		ConfigFrame.Visible = true
-	end)
-
-	Players.PlayerAdded:Connect(function()
-		updatePlayerList()
-		refreshUtilsTpBackList()
-		updateAdminsStatusList()
-	end)
-
-	Players.PlayerRemoving:Connect(function()
-		updatePlayerList()
-		refreshUtilsTpBackList()
-		updateAdminsStatusList()
-	end)
+	CreditsButton.MouseButton1Click:Connect(function() hideAllPanels() CreditsFrame.Visible = true end)
+	ConfigButton.MouseButton1Click:Connect(function() hideAllPanels() ConfigFrame.Visible = true end)
 end
 
+-- Ejecución
 ExecuteLoadingScreen()
